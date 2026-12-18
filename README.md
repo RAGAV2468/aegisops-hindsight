@@ -1,5 +1,8 @@
 # AegisOps AI - HackWithHyderabad 4.0
 
+## ReleaseGuard: review before deployment
+The project now includes a separate release preflight workflow at `/preflight`. It reviews a proposed rollout against operator-reviewed release outcomes in the `aegisops-releaseguard` Hindsight bank. A conservative relevance check separates useful and excluded history before Groq writes a briefing on risk, verification, rollback readiness and unknowns. The human release owner records the observed outcome after a rollout; AegisOps neither deploys nor makes a formal approval decision. This workflow differs from incident response after an outage. See `PREFLIGHT_DEMO.md`.
+
 A read-only incident triage prototype that retrieves operator-reviewed incident outcomes from Hindsight and uses Groq for diagnosis. No automated remediation. The same LLM and current incident are used in both modes; only the retrieved memory differs. This is an illustrative comparison, not proof of accuracy or production readiness.
 
 ## Windows setup (PowerShell)
