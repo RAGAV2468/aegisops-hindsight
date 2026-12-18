@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 from agent import IncidentAgent
+from preflight import ReleaseAgent
 
 load_dotenv()
 app = FastAPI(title='AegisOps AI')
@@ -22,6 +23,15 @@ class Feedback(BaseModel):
     fix: str = Field(min_length=2,max_length=3000)
     outcome: Literal['resolved','failed','partially resolved']
 
+class ReleasePlan(BaseModel):
+    plan: str = Field(min_length=20, max_length=12000)
+
+class ReleaseOutcome(BaseModel):
+    release_id: str = Field(min_length=1, max_length=100)
+    plan: str = Field(min_length=20, max_length=12000)
+    observed: str = Field(min_length=10, max_length=3000)
+    outcome: Literal['successful','rolled back','partial']
+
 @lru_cache(maxsize=1)
 def get_agent():
     from hindsight_client import Hindsight
@@ -35,6 +45,35 @@ def get_agent():
 @app.get('/')
 def home():
     return FileResponse(Path(__file__).with_name('index.html'))
+
+@app.get('/preflight')
+def preflight_home():
+    return FileResponse(Path(__file__).with_name('preflight.html'))
+
+def get_release_agent():
+    agent = get_agent()
+    return ReleaseAgent(agent.memory, agent.llm, os.getenv('RELEASE_BANK_ID', 'aegisops-releaseguard'), agent.model)
+
+@app.post('/api/preflight/setup')
+def preflight_setup():
+    try:
+        agent = get_release_agent()
+        agent.memory.create_bank(bank_id=agent.bank, name='AegisOps release outcomes')
+        return {'bank': agent.bank}
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(502, f'Release bank setup failed ({type(e).__name__}). It may already exist.') from e
+
+@app.post('/api/preflight/review')
+def preflight_review(body: ReleasePlan):
+    try: return get_release_agent().review(body.plan)
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(502, f'Release review failed ({type(e).__name__}). Check keys, credits, and release bank.') from e
+
+@app.post('/api/preflight/outcome')
+def preflight_outcome(body: ReleaseOutcome):
+    try: return get_release_agent().record(**body.model_dump())
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(502, f'Release outcome failed ({type(e).__name__}). Check release bank.') from e
 
 @app.post('/api/setup')
 def setup():
